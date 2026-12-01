@@ -726,6 +726,9 @@ void TcpConnectionImpl::sendStream(
 // roughly a millisecond per turn.
 static constexpr ssize_t kMaxStreamBytesPerLoopTurn = 64 * 1024;
 
+// Delay before a stream callback without data (kStreamPending) is called again
+static constexpr double kStreamPendingRetryDelay = 0.01;
+
 ssize_t TcpConnectionImpl::sendNodeInLoop(const BufferNodePtr &nodePtr)
 {
     loop_->assertInLoopThread();
@@ -788,6 +791,22 @@ ssize_t TcpConnectionImpl::sendNodeInLoop(const BufferNodePtr &nodePtr)
         nodePtr->getData(data, len);
         if (len == 0)
         {
+            if (nodePtr->isPending())
+            {
+                // The stream has no data yet: the socket is no longer polled
+                // for writing (the loop serves the other connections), and
+                // the callback is called again a little later
+                if (ioChannelPtr_->isWriting())
+                    ioChannelPtr_->disableWriting();
+                std::weak_ptr<TcpConnectionImpl> weakPtr = shared_from_this();
+                loop_->runAfter(kStreamPendingRetryDelay, [weakPtr]() {
+                    auto thisPtr = weakPtr.lock();
+                    if (thisPtr && thisPtr->status_ == ConnStatus::Connected &&
+                        !thisPtr->ioChannelPtr_->isWriting())
+                        thisPtr->ioChannelPtr_->enableWriting();
+                });
+                break;
+            }
             nodePtr->done();
             break;
         }

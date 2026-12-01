@@ -60,6 +60,11 @@ class BufferNode : public NonCopyable
     {
         return false;
     }
+    // A stream node whose callback has no data yet (kStreamPending)
+    virtual bool isPending() const
+    {
+        return false;
+    }
 
     void done()
     {

@@ -34,6 +34,13 @@ struct SSLContext;
 using SSLContextPtr = std::shared_ptr<SSLContext>;
 
 /**
+ * @brief Returned by a stream callback (see TcpConnection::sendStream()) that
+ * has no data yet: the stream goes on, and the callback is called again a few
+ * milliseconds later, the event loop serving its other connections meanwhile.
+ */
+constexpr std::size_t kStreamPending = static_cast<std::size_t>(-1);
+
+/**
  * @brief This class represents a TCP connection.
  *
  */
@@ -86,9 +93,10 @@ class TRANTOR_EXPORT TcpConnection
      * @brief Send a stream to the peer.
      *
      * @param callback function to retrieve the stream data (stream ends when a
-     * zero size is returned) the callback will be called with nullptr when the
-     * send is finished/interrupted, so that it cleans up any internal data (ex:
-     * close file).
+     * zero size is returned, kStreamPending when no data is available yet: it
+     * is called again later, without blocking the event loop) the callback will
+     * be called with nullptr when the send is finished/interrupted, so that it
+     * cleans up any internal data (ex: close file).
      * @warning The buffer size should be >= 10 to allow http chunked-encoding
      * data stream
      */
