@@ -226,6 +226,7 @@ class TcpConnectionImpl : public TcpConnection,
     Date lastTimingWheelUpdateTime_;
     void extendLife();
     void sendFile(BufferNodePtr &&fileNode);
+    bool streamRetryPending_{false};
 
   protected:
     enum class ConnStatus

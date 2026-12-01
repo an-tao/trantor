@@ -65,7 +65,6 @@ class BufferNode : public NonCopyable
     {
         return false;
     }
-
     void done()
     {
         isDone_ = true;
