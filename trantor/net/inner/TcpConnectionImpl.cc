@@ -270,7 +270,7 @@ void TcpConnectionImpl::writeCallback()
     }
     else
     {
-        LOG_SYSERR << "no writing but write callback called";
+        LOG_TRACE << "no writing but write callback called";
     }
 }
 void TcpConnectionImpl::connectEstablished()
