@@ -1,4 +1,5 @@
 #include <trantor/net/inner/BufferNode.h>
+#include <trantor/net/TcpConnection.h>
 namespace trantor
 {
 static const size_t kMaxSendFileBufferSize = 16 * 1024;
@@ -18,9 +19,14 @@ class StreamBufferNode : public BufferNode
         if (msgBuffer_.readableBytes() == 0)
         {
             msgBuffer_.ensureWritableBytes(kMaxSendFileBufferSize);
+            pending_ = false;
             auto n = streamCallback_(msgBuffer_.beginWrite(),
                                      msgBuffer_.writableBytes());
-            if (n > 0)
+            if (n == kStreamPending)
+            {
+                pending_ = true;  // no data yet: called again later
+            }
+            else if (n > 0)
             {
                 msgBuffer_.hasWritten(n);
             }
@@ -31,6 +37,10 @@ class StreamBufferNode : public BufferNode
         }
         data = msgBuffer_.peek();
         len = msgBuffer_.readableBytes();
+    }
+    bool isPending() const override
+    {
+        return pending_;
     }
     void retrieve(size_t len) override
     {
@@ -55,6 +65,7 @@ class StreamBufferNode : public BufferNode
 
   private:
     std::function<std::size_t(char *, std::size_t)> streamCallback_;
+    bool pending_{false};
 #ifndef NDEBUG  // defined by CMake for release build
     std::size_t dataWritten_{0};
 #endif

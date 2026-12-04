@@ -222,6 +222,14 @@ void TcpConnectionImpl::writeCallback()
                 return;
             }
         }
+        // Once any TLS output has drained, stop watching for writes.
+        // Only the retry timer may resume the producer, even if TLS
+        // re-enables write notifications in the meantime.
+        if (streamRetryPending_)
+        {
+            ioChannelPtr_->disableWriting();
+            return;
+        }
         while (!writeBufferList_.empty())
         {
             auto &nodePtr = writeBufferList_.front();
@@ -726,6 +734,9 @@ void TcpConnectionImpl::sendStream(
 // roughly a millisecond per turn.
 static constexpr ssize_t kMaxStreamBytesPerLoopTurn = 64 * 1024;
 
+// Delay before a stream callback without data (kStreamPending) is called again
+static constexpr double kStreamPendingRetryDelay = 0.01;
+
 ssize_t TcpConnectionImpl::sendNodeInLoop(const BufferNodePtr &nodePtr)
 {
     loop_->assertInLoopThread();
@@ -788,6 +799,31 @@ ssize_t TcpConnectionImpl::sendNodeInLoop(const BufferNodePtr &nodePtr)
         nodePtr->getData(data, len);
         if (len == 0)
         {
+            // The stream has no data yet: the socket is no longer polled for
+            // writing (the loop serves the other connections)
+            if (nodePtr->isPending())
+            {
+                // Pause the producer, not the TLS when there is already queued
+                // buffered ciphertext, and delay the write disable until later.
+                streamRetryPending_ = true;
+                if (ioChannelPtr_->isWriting() &&
+                    (!tlsProviderPtr_ ||
+                     tlsProviderPtr_->getBufferedData().readableBytes() == 0))
+                    ioChannelPtr_->disableWriting();
+                std::weak_ptr<TcpConnectionImpl> weakPtr = shared_from_this();
+                // Call the callback a bit later
+                loop_->runAfter(kStreamPendingRetryDelay, [weakPtr]() {
+                    auto thisPtr = weakPtr.lock();
+                    if (thisPtr && thisPtr->status_ == ConnStatus::Connected)
+                    {
+                        // Resume writing
+                        thisPtr->streamRetryPending_ = false;
+                        if (!thisPtr->ioChannelPtr_->isWriting())
+                            thisPtr->ioChannelPtr_->enableWriting();
+                    }
+                });
+                break;
+            }
             nodePtr->done();
             break;
         }
