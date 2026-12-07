@@ -104,7 +104,9 @@ void Channel::handleEventSafely()
 #endif
     {
         // LOG_TRACE<<"handle write";
-        if (writeCallback_)
+        // A callback above may have stopped the writing (the connection was
+        // closed while some data was pending): the write event is then stale.
+        if (writeCallback_ && isWriting())
             writeCallback_();
     }
 }
