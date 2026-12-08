@@ -45,8 +45,7 @@ Acceptor::Acceptor(EventLoop *loop,
 }
 Acceptor::~Acceptor()
 {
-    acceptChannel_.disableAll();
-    acceptChannel_.remove();
+    disableAccepting();
 #ifndef _WIN32
     ::close(idleFd_);
 #endif
@@ -58,6 +57,15 @@ void Acceptor::listen()
         beforeListenSetSockOptCallback_(sock_.fd());
     sock_.listen();
     acceptChannel_.enableReading();
+}
+
+void Acceptor::disableAccepting()
+{
+    if (!acceptChannel_.isNoneEvent())
+    {
+        acceptChannel_.disableAll();
+        acceptChannel_.remove();
+    }
 }
 
 void Acceptor::readCallback()

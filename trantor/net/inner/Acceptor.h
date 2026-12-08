@@ -42,6 +42,7 @@ class Acceptor : NonCopyable
         newConnectionCallback_ = cb;
     };
     void listen();
+    void disableAccepting();
 
     void setBeforeListenSockOptCallback(AcceptorSockOptCallback cb)
     {

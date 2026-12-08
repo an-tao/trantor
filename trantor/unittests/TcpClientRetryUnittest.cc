@@ -11,6 +11,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <cstring>
 #ifndef _WIN32
@@ -66,6 +67,18 @@ uint16_t reserveClosedPort()
     uint16_t port = ntohs(addr.sin_port);
     closeSocket(fd);
     return port;
+}
+
+bool canBind(const InetAddress &address)
+{
+    int fd = static_cast<int>(::socket(AF_INET, SOCK_STREAM, 0));
+    if (fd < 0)
+        return false;
+
+    const bool bound =
+        ::bind(fd, address.getSockAddr(), sizeof(sockaddr_in)) == 0;
+    closeSocket(fd);
+    return bound;
 }
 
 class TcpClientRetry : public ::testing::Test
@@ -247,6 +260,55 @@ TEST_F(TcpClientRetry, RestartAfterStopDoesNotReconnect)
     std::this_thread::sleep_for(1s);
     EXPECT_EQ(*connections, 1);
     EXPECT_EQ(serverAccepts_, 1);
+}
+
+TEST_F(TcpClientRetry, StopFromConnectionCallback)
+{
+    startServer();
+    auto stopCalled = std::make_shared<std::atomic<bool>>(false);
+    server_->setConnectionCallback(
+        [this, stopCalled](const TcpConnectionPtr &connection) {
+            if (connection->connected())
+            {
+                server_->stop();
+                stopCalled->store(true);
+            }
+        });
+
+    client_->connect();
+    EXPECT_TRUE(waitFor([stopCalled]() { return stopCalled->load(); }, 3s));
+}
+
+TEST(TcpServerStop, ReleasesListenerAfterLoopExits)
+{
+    EventLoop loop;
+    TcpServer server(
+        &loop, InetAddress("127.0.0.1", 0), "stop-test", false, false);
+    const auto address = server.address();
+    server.start();
+    loop.runAfter(1ms, [&loop]() { loop.quit(); });
+    loop.loop();
+
+    ASSERT_FALSE(canBind(address));
+    server.stop();
+    EXPECT_TRUE(canBind(address));
+}
+
+TEST(TcpServerStop, ReleasesListenerWhenEventHandlingThrows)
+{
+    EventLoop loop;
+    TcpServer server(
+        &loop, InetAddress("127.0.0.1", 0), "stop-test", false, false);
+    const auto address = server.address();
+    server.start();
+    ASSERT_FALSE(canBind(address));
+
+    loop.runAfter(1ms, [&server]() {
+        server.stop();
+        throw std::runtime_error("stop-test");
+    });
+    EXPECT_THROW(loop.loop(), std::runtime_error);
+    EXPECT_TRUE(canBind(address));
 }
 
 int main(int argc, char **argv)

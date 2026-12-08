@@ -136,7 +136,11 @@ void TcpServer::stop()
 {
     if (loop_->isInLoopThread())
     {
-        acceptorPtr_.reset();
+        if (acceptorPtr_)
+        {
+            acceptorPtr_->disableAccepting();
+            loop_->releaseAfterEventHandling(acceptorPtr_);
+        }
         // copy the connSet_ to a vector, use the vector to close the
         // connections to avoid the iterator invalidation.
         std::vector<TcpConnectionPtr> connPtrs;

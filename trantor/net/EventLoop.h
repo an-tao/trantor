@@ -296,6 +296,18 @@ class TRANTOR_EXPORT EventLoop : NonCopyable
     void runOnQuit(const Func &cb);
 
   private:
+    friend class TcpServer;
+
+    // The poller returns raw channel pointers for the current batch.
+    template <typename T>
+    void releaseAfterEventHandling(std::unique_ptr<T> &owner)
+    {
+        if (eventHandling_)
+            deferredReleases_.emplace_back(std::move(owner));
+        else
+            owner.reset();
+    }
+
     void abortNotInLoopThread();
     void wakeup();
     void wakeupRead();
@@ -308,6 +320,7 @@ class TRANTOR_EXPORT EventLoop : NonCopyable
     Channel *currentActiveChannel_;
 
     bool eventHandling_;
+    std::vector<std::shared_ptr<void>> deferredReleases_;
     MpscQueue<Func> funcs_;
     std::unique_ptr<TimerQueue> timerQueue_;
     MpscQueue<Func> funcsOnQuit_;

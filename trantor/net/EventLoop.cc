@@ -216,26 +216,28 @@ void EventLoop::loop()
             [this]() { looping_.store(false, std::memory_order_release); });
         while (!quit_.load(std::memory_order_acquire))
         {
-            activeChannels_.clear();
-#ifdef __linux__
-            poller_->poll(kPollTimeMs, &activeChannels_);
-#else
-            poller_->poll(static_cast<int>(timerQueue_->getTimeout()),
-                          &activeChannels_);
-            timerQueue_->processTimers();
-#endif
-            // TODO sort channel by priority
-            // std::cout<<"after ->poll()"<<std::endl;
-            eventHandling_ = true;
-            for (auto it = activeChannels_.begin(); it != activeChannels_.end();
-                 ++it)
             {
-                currentActiveChannel_ = *it;
-                currentActiveChannel_->handleEvent();
+                eventHandling_ = true;
+                auto finishEventHandling = makeScopeExit([this]() {
+                    currentActiveChannel_ = nullptr;
+                    eventHandling_ = false;
+                    activeChannels_.clear();
+                    deferredReleases_.clear();
+                });
+#ifdef __linux__
+                poller_->poll(kPollTimeMs, &activeChannels_);
+#else
+                poller_->poll(static_cast<int>(timerQueue_->getTimeout()),
+                              &activeChannels_);
+                timerQueue_->processTimers();
+#endif
+                // TODO sort channel by priority
+                for (auto *channel : activeChannels_)
+                {
+                    currentActiveChannel_ = channel;
+                    currentActiveChannel_->handleEvent();
+                }
             }
-            currentActiveChannel_ = nullptr;
-            eventHandling_ = false;
-            // std::cout << "looping" << endl;
             doRunInLoopFuncs();
         }
         // loopFlagCleaner clears the loop flag here
