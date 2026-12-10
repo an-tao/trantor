@@ -8,6 +8,7 @@ add_executable(run_in_loop_test1 RunInLoopTest1.cc)
 add_executable(run_in_loop_test2 RunInLoopTest2.cc)
 add_executable(logger_test LoggerTest.cc)
 add_executable(async_file_logger_test AsyncFileLoggerTest.cc)
+add_executable(async_file_logger_shutdown_test AsyncFileLoggerShutdownTest.cc)
 add_executable(tcp_server_test TcpServerTest.cc)
 add_executable(concurrent_task_queue_test ConcurrentTaskQueueTest.cc)
 add_executable(tcp_client_test TcpClientTest.cc)
@@ -37,6 +38,7 @@ set(targets_list
     run_in_loop_test2
     logger_test
     async_file_logger_test
+    async_file_logger_shutdown_test
     tcp_server_test
     concurrent_task_queue_test
     tcp_client_test
@@ -68,3 +70,10 @@ set_property(TARGET ${targets_list} PROPERTY CXX_EXTENSIONS OFF)
 foreach(T ${targets_list})
   target_link_libraries(${T} PRIVATE trantor)
 endforeach()
+
+add_test(
+  NAME async_file_logger_shutdown
+  COMMAND ${CMAKE_COMMAND} -DTEST_PROGRAM=$<TARGET_FILE:async_file_logger_shutdown_test>
+          -DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/shutdown-test/$<CONFIG>
+          -DTRANTOR_LIBRARY_DIRECTORY=$<TARGET_FILE_DIR:trantor>
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/AsyncFileLoggerShutdownTest.cmake)

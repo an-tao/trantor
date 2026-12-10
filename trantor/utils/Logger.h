@@ -18,6 +18,7 @@
 #include <trantor/utils/Date.h>
 #include <trantor/utils/LogStream.h>
 #include <trantor/exports.h>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -119,24 +120,20 @@ class TRANTOR_EXPORT Logger : public NonCopyable
      * @param outputFunc The function to output a log message.
      * @param flushFunc The function to flush.
      * @param index The channel index.
-     * @note Logs are output to the standard output by default.
+     * @param registerAtExit On Windows DLL builds, register cleanup with the
+     * calling module's CRT while the logging thread can still be joined.
+     * @note Logs go to standard output by default and after the configured
+     * callbacks are released during process shutdown.
      */
     static void setOutputFunction(
         std::function<void(const char *msg, const uint64_t len)> outputFunc,
         std::function<void()> flushFunc,
-        int index = -1)
-    {
-        if (index < 0)
-        {
-            outputFunc_() = outputFunc;
-            flushFunc_() = flushFunc;
-        }
-        else
-        {
-            outputFunc_(index) = outputFunc;
-            flushFunc_(index) = flushFunc;
-        }
-    }
+#if defined(_WIN32) && !defined(TRANTOR_STATIC_DEFINE)
+        int index = -1,
+        int (*registerAtExit)(void (*)()) = std::atexit);
+#else
+        int index = -1);
+#endif
 
     /**
      * @brief Set the log level. Logs below the level are not printed.
@@ -288,52 +285,6 @@ class TRANTOR_EXPORT Logger : public NonCopyable
 #endif
         return logLevel;
     }
-    static std::function<void(const char *msg, const uint64_t len)> &
-    outputFunc_()
-    {
-        // Intentionally leaked: logging from destructors of other statics
-        // during process exit must never reach destroyed storage.
-        static auto *outputFunc =
-            new std::function<void(const char *msg, const uint64_t len)>(
-                Logger::defaultOutputFunction);
-        return *outputFunc;
-    }
-    static std::function<void()> &flushFunc_()
-    {
-        static auto *flushFunc =
-            new std::function<void()>(Logger::defaultFlushFunction);
-        return *flushFunc;
-    }
-    static std::function<void(const char *msg, const uint64_t len)> &
-    outputFunc_(size_t index)
-    {
-        // Intentionally leaked, see outputFunc_().
-        static auto *outputFuncs = new std::vector<
-            std::function<void(const char *msg, const uint64_t len)>>();
-        if (index < outputFuncs->size())
-        {
-            return (*outputFuncs)[index];
-        }
-        while (index >= outputFuncs->size())
-        {
-            outputFuncs->emplace_back(outputFunc_());
-        }
-        return (*outputFuncs)[index];
-    }
-    static std::function<void()> &flushFunc_(size_t index)
-    {
-        // Intentionally leaked, see outputFunc_().
-        static auto *flushFuncs = new std::vector<std::function<void()>>();
-        if (index < flushFuncs->size())
-        {
-            return (*flushFuncs)[index];
-        }
-        while (index >= flushFuncs->size())
-        {
-            flushFuncs->emplace_back(flushFunc_());
-        }
-        return (*flushFuncs)[index];
-    }
     friend class RawLogger;
     LogStream logStream_;
     Date date_{Date::now()};
@@ -343,6 +294,10 @@ class TRANTOR_EXPORT Logger : public NonCopyable
     int index_{-1};
     const char *func_{nullptr};
     std::size_t spdLogMessageOffset_{0};
+
+  private:
+    struct Callbacks;
+    static void writeLog(const LogStream &stream, int index, bool flush);
 };
 class TRANTOR_EXPORT RawLogger : public NonCopyable
 {

@@ -14,6 +14,8 @@
 
 #include <trantor/utils/Logger.h>
 #include <stdio.h>
+#include <mutex>
+#include <stdexcept>
 #include <thread>
 #ifdef __unix__
 #include <unistd.h>
@@ -28,7 +30,6 @@
 #ifdef TRANTOR_SPDLOG_SUPPORT
 #include <spdlog/spdlog.h>
 #include <map>
-#include <mutex>
 #endif
 #if (__cplusplus >= 201703L) || \
     (defined(_MSVC_LANG) &&     \
@@ -53,6 +54,105 @@ inline trantor::Logger::LogLevel clamp(trantor::Logger::LogLevel v,
 
 namespace trantor
 {
+struct Logger::Callbacks
+{
+    using Output = std::function<void(const char *, uint64_t)>;
+    using Flush = std::function<void()>;
+
+    struct Storage
+    {
+        std::once_flag registration;
+        std::shared_ptr<Callbacks> owner{std::make_shared<Callbacks>()};
+        const std::weak_ptr<Callbacks> observer{owner};
+    };
+
+    static Storage &storage()
+    {
+        // The handle stays valid for log calls from late static destructors.
+        static auto *handle = new Storage;
+        return *handle;
+    }
+
+    static void release()
+    {
+        // Detach before destroying any captures that might log themselves.
+        storage().owner.reset();
+    }
+
+    Output &output(int index)
+    {
+        return forIndex(index, defaultOutput, outputs);
+    }
+
+    Flush &flush(int index)
+    {
+        return forIndex(index, defaultFlush, flushes);
+    }
+
+  private:
+    template <typename Function>
+    static Function &forIndex(int index,
+                              Function &defaultFunction,
+                              std::vector<Function> &functions)
+    {
+        if (index < 0)
+            return defaultFunction;
+        const auto channel = static_cast<size_t>(index);
+        while (channel >= functions.size())
+            functions.emplace_back(defaultFunction);
+        return functions[channel];
+    }
+
+    Output defaultOutput{Logger::defaultOutputFunction};
+    Flush defaultFlush{Logger::defaultFlushFunction};
+    std::vector<Output> outputs;
+    std::vector<Flush> flushes;
+};
+
+void Logger::setOutputFunction(
+    std::function<void(const char *msg, const uint64_t len)> outputFunc,
+    std::function<void()> flushFunc,
+    int index
+#if defined(_WIN32) && !defined(TRANTOR_STATIC_DEFINE)
+    ,
+    int (*registerAtExit)(void (*)())
+#endif
+)
+{
+#if !defined(_WIN32) || defined(TRANTOR_STATIC_DEFINE)
+    const auto registerAtExit = std::atexit;
+#endif
+    auto &handle = Callbacks::storage();
+    std::call_once(handle.registration, [&] {
+        if (registerAtExit(&Callbacks::release) != 0)
+            throw std::runtime_error("Could not register logger cleanup");
+    });
+    if (auto configured = handle.observer.lock())
+    {
+        configured->output(index) = std::move(outputFunc);
+        configured->flush(index) = std::move(flushFunc);
+    }
+}
+
+void Logger::writeLog(const LogStream &stream, int index, bool flush)
+{
+    if (auto configured = Callbacks::storage().observer.lock())
+    {
+        auto &output = configured->output(index);
+        if (output)
+        {
+            output(stream.bufferData(), stream.bufferLength());
+            if (flush)
+                configured->flush(index)();
+        }
+        return;
+    }
+
+    defaultOutputFunction(stream.bufferData(), stream.bufferLength());
+    if (flush)
+        defaultFlushFunction();
+}
+
 // helper class for known string length at compile time
 class T
 {
@@ -438,20 +538,7 @@ RawLogger::~RawLogger()
         return;
     }
 #endif
-    if (index_ < 0)
-    {
-        auto &oFunc = Logger::outputFunc_();
-        if (!oFunc)
-            return;
-        oFunc(logStream_.bufferData(), logStream_.bufferLength());
-    }
-    else
-    {
-        auto &oFunc = Logger::outputFunc_(index_);
-        if (!oFunc)
-            return;
-        oFunc(logStream_.bufferData(), logStream_.bufferLength());
-    }
+    Logger::writeLog(logStream_, index_, false);
 }
 
 Logger::~Logger()
@@ -483,24 +570,7 @@ Logger::~Logger()
         logStream_ << T(" - ", 3) << sourceFile_ << ':' << fileLine_ << '\n';
     else
         logStream_ << '\n';
-    if (index_ < 0)
-    {
-        auto &oFunc = Logger::outputFunc_();
-        if (!oFunc)
-            return;
-        oFunc(logStream_.bufferData(), logStream_.bufferLength());
-        if (level_ >= kError)
-            Logger::flushFunc_()();
-    }
-    else
-    {
-        auto &oFunc = Logger::outputFunc_(index_);
-        if (!oFunc)
-            return;
-        oFunc(logStream_.bufferData(), logStream_.bufferLength());
-        if (level_ >= kError)
-            Logger::flushFunc_(index_)();
-    }
+    writeLog(logStream_, index_, level_ >= kError);
 }
 LogStream &Logger::stream()
 {
