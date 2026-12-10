@@ -210,7 +210,13 @@ void EpollPoller::removeChannel(Channel *channel, bool fdClosed)
     assert(channel->isNoneEvent());
     int index = channel->index();
     assert(index == kAdded || index == kDeleted);
-    if (index == kAdded && !fdClosed)
+#ifdef _WIN32
+    (void)fdClosed;
+    const bool shouldDelete = index == kAdded;
+#else
+    const bool shouldDelete = index == kAdded && !fdClosed;
+#endif
+    if (shouldDelete)
     {
         update(EPOLL_CTL_DEL, channel);
     }
