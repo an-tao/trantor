@@ -345,7 +345,6 @@ TEST_F(TcpConnectionTest, ForceCloseInQueuedStreamReleasesCallback)
     loop_->queueInLoop(
         [connection = acceptedFuture.get(), state, streamBytes]() {
             // The send budget forces the loop to resume this stream before
-            // 
             // requesting another chunk, even when the socket never blocks.
             connection->sendStream(
                 [connection, state, remaining = streamBytes](
