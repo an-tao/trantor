@@ -105,9 +105,9 @@ void Channel::handleEventSafely()
             readCallback_();
     }
 #ifdef _WIN32
-    if ((revents_ & POLLOUT) && !(revents_ & POLLHUP))
+    if ((revents_ & POLLOUT) && !(revents_ & POLLHUP) && isWriting())
 #else
-    if (revents_ & POLLOUT)
+    if ((revents_ & POLLOUT) && isWriting())
 #endif
     {
         // LOG_TRACE<<"handle write";

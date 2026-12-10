@@ -6,6 +6,7 @@ add_executable(split_string_unittest splitStringUnittest.cc)
 add_executable(string_encoding_unittest stringEncodingUnittest.cc)
 add_executable(hash_unittest HashUnittest.cc)
 add_executable(tcp_client_retry_unittest TcpClientRetryUnittest.cc)
+add_executable(channel_unittest ChannelUnittest.cc)
 set(UNITTEST_TARGETS
     msgbuffer_unittest
     inetaddress_unittest
@@ -14,6 +15,7 @@ set(UNITTEST_TARGETS
     string_encoding_unittest
     hash_unittest
     tcp_client_retry_unittest
+    channel_unittest
 )
 set_property(TARGET ${UNITTEST_TARGETS} PROPERTY CXX_STANDARD 14)
 set_property(TARGET ${UNITTEST_TARGETS} PROPERTY CXX_STANDARD_REQUIRED ON)
@@ -54,6 +56,11 @@ foreach(T ${UNITTEST_TARGETS})
   endif()
   gtest_discover_tests(${T})
 endforeach()
+
+if(WIN32)
+  # ChannelUnittest calls Winsock APIs directly.
+  target_link_libraries(channel_unittest PRIVATE ws2_32)
+endif()
 
 if(WIN32 AND BUILD_SHARED_LIBS)
   # This test exercises private Connector code, which is not exported by the shared library on Windows.
