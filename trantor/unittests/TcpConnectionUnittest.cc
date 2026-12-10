@@ -342,32 +342,34 @@ TEST_F(TcpConnectionTest, ForceCloseInQueuedStreamReleasesCallback)
     auto forcedClose = state->closedFromQueuedStream.get_future();
     auto released = state->released.get_future();
 
-    loop_->queueInLoop([connection = acceptedFuture.get(), state]() {
-        // The send budget forces the loop to resume this stream before
-        // requesting another chunk, even when the socket never blocks.
-        connection->sendStream(
-            [connection, state, remaining = streamBytes](
-                char *buffer, std::size_t capacity) mutable -> std::size_t {
-                if (buffer == nullptr)
-                {
-                    state->released.set_value();
-                    return 0;
-                }
-                if (remaining == 0)
-                {
-                    connection->forceClose();
-                    state->closedFromQueuedStream.set_value(
-                        state->sendStreamReturned &&
-                        connection->disconnected());
-                    return 0;
-                }
-                const auto size = std::min(remaining, capacity);
-                std::memset(buffer, 'x', size);
-                remaining -= size;
-                return size;
-            });
-        state->sendStreamReturned = true;
-    });
+    loop_->queueInLoop(
+        [connection = acceptedFuture.get(), state, streamBytes]() {
+            // The send budget forces the loop to resume this stream before
+            // 
+            // requesting another chunk, even when the socket never blocks.
+            connection->sendStream(
+                [connection, state, remaining = streamBytes](
+                    char *buffer, std::size_t capacity) mutable -> std::size_t {
+                    if (buffer == nullptr)
+                    {
+                        state->released.set_value();
+                        return 0;
+                    }
+                    if (remaining == 0)
+                    {
+                        connection->forceClose();
+                        state->closedFromQueuedStream.set_value(
+                            state->sendStreamReturned &&
+                            connection->disconnected());
+                        return 0;
+                    }
+                    const auto size = (std::min)(remaining, capacity);
+                    std::memset(buffer, 'x', size);
+                    remaining -= size;
+                    return size;
+                });
+            state->sendStreamReturned = true;
+        });
 
     ASSERT_EQ(forcedClose.wait_for(5s), std::future_status::ready);
     ASSERT_TRUE(forcedClose.get());
