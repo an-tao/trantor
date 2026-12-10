@@ -49,7 +49,10 @@ AsyncFileLogger::AsyncFileLogger()
 AsyncFileLogger::~AsyncFileLogger()
 {
     // std::cout << "~AsyncFileLogger" << std::endl;
-    stopFlag_ = true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stopFlag_ = true;
+    }
     if (threadPtr_)
     {
         cond_.notify_all();
@@ -141,7 +144,7 @@ void AsyncFileLogger::logThreadFunc()
 #ifdef __linux__
     prctl(PR_SET_NAME, "AsyncFileLogger");
 #endif
-    while (!stopFlag_)
+    for (;;)
     {
         {
             std::unique_lock<std::mutex> lock(mutex_);
@@ -157,6 +160,8 @@ void AsyncFileLogger::logThreadFunc()
                     break;
                 }
             }
+            if (stopFlag_)
+                break;
             tmpBuffers_.swap(writeBuffers_);
         }
 
