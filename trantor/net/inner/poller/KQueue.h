@@ -36,7 +36,7 @@ class KQueue : public Poller
     virtual ~KQueue();
     virtual void poll(int timeoutMs, ChannelList *activeChannels) override;
     virtual void updateChannel(Channel *channel) override;
-    virtual void removeChannel(Channel *channel) override;
+    virtual void removeChannel(Channel *channel, bool fdClosed) override;
     virtual void resetAfterFork() override;
 
   private:

@@ -175,6 +175,14 @@ class TRANTOR_EXPORT Channel : NonCopyable
     void remove();
 
     /**
+     * @brief Remove a channel after its file descriptor has been closed.
+     * @note Call on the owning loop once the kernel has discarded the
+     * registration. With epoll, all descriptors referring to the same open
+     * file description must have been closed.
+     */
+    void removeAfterClose();
+
+    /**
      * @brief Return the event loop.
      *
      * @return EventLoop*

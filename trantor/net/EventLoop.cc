@@ -159,9 +159,14 @@ void EventLoop::updateChannel(Channel *channel)
 }
 void EventLoop::removeChannel(Channel *channel)
 {
+    removeChannel(channel, false);
+}
+
+void EventLoop::removeChannel(Channel *channel, bool fdClosed)
+{
     assert(channel->ownerLoop() == this);
     assertInLoopThread();
-    poller_->removeChannel(channel);
+    poller_->removeChannel(channel, fdClosed);
 }
 void EventLoop::quit()
 {

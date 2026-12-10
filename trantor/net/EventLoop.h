@@ -297,6 +297,9 @@ class TRANTOR_EXPORT EventLoop : NonCopyable
 
   private:
     friend class TcpServer;
+    friend class Channel;
+
+    void removeChannel(Channel *channel, bool fdClosed);
 
     // The poller returns raw channel pointers for the current batch.
     template <typename T>

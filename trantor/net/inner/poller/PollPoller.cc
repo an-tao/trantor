@@ -126,7 +126,7 @@ void PollPoller::updateChannel(Channel* channel)
     }
 }
 
-void PollPoller::removeChannel(Channel* channel)
+void PollPoller::removeChannel(Channel* channel, bool fdClosed)
 {
     Poller::assertInLoopThread();
     // LOG_TRACE << "fd = " << channel->fd();
@@ -137,7 +137,9 @@ void PollPoller::removeChannel(Channel* channel)
     assert(0 <= idx && idx < static_cast<int>(pollfds_.size()));
     const pollfd& pfd = pollfds_[idx];
     (void)pfd;
-    assert(pfd.fd == -channel->fd() - 1 && pfd.events == channel->events());
+    (void)fdClosed;
+    assert((pfd.fd == -channel->fd() - 1 && pfd.events == channel->events()) ||
+           (fdClosed && pfd.fd == channel->fd()));
     size_t n = channels_.erase(channel->fd());
     assert(n == 1);
     (void)n;
@@ -171,7 +173,7 @@ void PollPoller::poll(int, ChannelList *)
 void PollPoller::updateChannel(Channel *)
 {
 }
-void PollPoller::removeChannel(Channel *)
+void PollPoller::removeChannel(Channel *, bool)
 {
 }
 #endif

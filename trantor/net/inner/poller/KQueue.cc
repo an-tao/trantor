@@ -148,7 +148,7 @@ void KQueue::updateChannel(Channel *channel)
         }
     }
 }
-void KQueue::removeChannel(Channel *channel)
+void KQueue::removeChannel(Channel *channel, bool fdClosed)
 {
     assertInLoopThread();
     int fd = channel->fd();
@@ -157,7 +157,7 @@ void KQueue::removeChannel(Channel *channel)
     int index = channel->index();
     assert(index == kAdded || index == kDeleted);
 
-    if (index == kAdded)
+    if (index == kAdded && !fdClosed)
     {
         update(channel);
     }
@@ -241,7 +241,7 @@ void KQueue::poll(int, ChannelList *)
 void KQueue::updateChannel(Channel *)
 {
 }
-void KQueue::removeChannel(Channel *)
+void KQueue::removeChannel(Channel *, bool)
 {
 }
 void KQueue::resetAfterFork()

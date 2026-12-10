@@ -45,6 +45,13 @@ void Channel::remove()
     loop_->removeChannel(this);
 }
 
+void Channel::removeAfterClose()
+{
+    events_ = kNoneEvent;
+    addedToLoop_ = false;
+    loop_->removeChannel(this, true);
+}
+
 void Channel::update()
 {
     loop_->updateChannel(this);

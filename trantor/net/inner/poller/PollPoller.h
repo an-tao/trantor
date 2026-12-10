@@ -30,7 +30,7 @@ class PollPoller : public Poller
 
     void poll(int timeoutMs, ChannelList* activeChannels) override;
     void updateChannel(Channel* channel) override;
-    void removeChannel(Channel* channel) override;
+    void removeChannel(Channel* channel, bool fdClosed) override;
 
   private:
     void fillActiveChannels(int numEvents, ChannelList* activeChannels) const;
