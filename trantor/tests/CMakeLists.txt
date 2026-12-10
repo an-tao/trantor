@@ -73,7 +73,9 @@ endforeach()
 
 add_test(
   NAME async_file_logger_shutdown
-  COMMAND ${CMAKE_COMMAND} -DTEST_PROGRAM=$<TARGET_FILE:async_file_logger_shutdown_test>
-          -DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/shutdown-test/$<CONFIG>
-          -DTRANTOR_LIBRARY_DIRECTORY=$<TARGET_FILE_DIR:trantor>
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/AsyncFileLoggerShutdownTest.cmake)
+  COMMAND
+    ${CMAKE_COMMAND} -DTEST_PROGRAM=$<TARGET_FILE:async_file_logger_shutdown_test>
+    -DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/shutdown-test/$<CONFIG>
+    -DTRANTOR_LIBRARY_DIRECTORY=$<TARGET_FILE_DIR:trantor> -P
+    ${CMAKE_CURRENT_SOURCE_DIR}/AsyncFileLoggerShutdownTest.cmake
+)
