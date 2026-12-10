@@ -196,7 +196,7 @@ void EpollPoller::updateChannel(Channel *channel)
         }
     }
 }
-void EpollPoller::removeChannel(Channel *channel)
+void EpollPoller::removeChannel(Channel *channel, bool fdClosed)
 {
     EpollPoller::assertInLoopThread();
 #ifndef NDEBUG
@@ -210,7 +210,13 @@ void EpollPoller::removeChannel(Channel *channel)
     assert(channel->isNoneEvent());
     int index = channel->index();
     assert(index == kAdded || index == kDeleted);
-    if (index == kAdded)
+#ifdef _WIN32
+    (void)fdClosed;
+    const bool shouldDelete = index == kAdded;
+#else
+    const bool shouldDelete = index == kAdded && !fdClosed;
+#endif
+    if (shouldDelete)
     {
         update(EPOLL_CTL_DEL, channel);
     }
@@ -258,7 +264,7 @@ void EpollPoller::poll(int, ChannelList *)
 void EpollPoller::updateChannel(Channel *)
 {
 }
-void EpollPoller::removeChannel(Channel *)
+void EpollPoller::removeChannel(Channel *, bool)
 {
 }
 
