@@ -1154,6 +1154,11 @@ void TcpConnectionImpl::sendAsyncDataInLoop(const BufferNodePtr &node,
                                             size_t len)
 {
     loop_->assertInLoopThread();
+    if (status_ != ConnStatus::Connected)
+    {
+        LOG_DEBUG << "Connection is not connected,give up sending";
+        return;
+    }
     const bool isPendingTlsNode =
         std::find(pendingTlsWriteBufferList_.begin(),
                   pendingTlsWriteBufferList_.end(),
