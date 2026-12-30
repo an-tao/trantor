@@ -5,6 +5,7 @@ add_executable(date_unittest DateUnittest.cc)
 add_executable(split_string_unittest splitStringUnittest.cc)
 add_executable(string_encoding_unittest stringEncodingUnittest.cc)
 add_executable(hash_unittest HashUnittest.cc)
+add_executable(logger_unittest LoggerUnittest.cc)
 add_executable(tcp_client_retry_unittest TcpClientRetryUnittest.cc)
 set(UNITTEST_TARGETS
     msgbuffer_unittest
@@ -13,6 +14,7 @@ set(UNITTEST_TARGETS
     split_string_unittest
     string_encoding_unittest
     hash_unittest
+    logger_unittest
     tcp_client_retry_unittest
 )
 set_property(TARGET ${UNITTEST_TARGETS} PROPERTY CXX_STANDARD 14)

@@ -17,6 +17,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #ifdef __unix__
 #include <unistd.h>
 #include <sys/syscall.h>
@@ -79,34 +80,55 @@ struct Logger::Callbacks
         storage().owner.reset();
     }
 
-    Output &output(int index)
+    struct CallbackPair
     {
-        return forIndex(index, defaultOutput, outputs);
+        CallbackPair(Output outputFunc, Flush flushFunc)
+            : output(std::move(outputFunc)), flush(std::move(flushFunc))
+        {
+        }
+
+        const Output output;
+        const Flush flush;
+    };
+
+    using CallbackPairPtr = std::shared_ptr<const CallbackPair>;
+
+    void set(int index, Output outputFunc, Flush flushFunc)
+    {
+        CallbackPairPtr replacement =
+            std::make_shared<CallbackPair>(std::move(outputFunc),
+                                           std::move(flushFunc));
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            std::swap(forIndex(index, defaultPair, pairs), replacement);
+        }
     }
 
-    Flush &flush(int index)
+    CallbackPairPtr snapshot(int index)
     {
-        return forIndex(index, defaultFlush, flushes);
+        std::lock_guard<std::mutex> lock(mutex);
+        return forIndex(index, defaultPair, pairs);
     }
 
   private:
-    template <typename Function>
-    static Function &forIndex(int index,
-                              Function &defaultFunction,
-                              std::vector<Function> &functions)
+    template <typename Value>
+    static Value &forIndex(int index,
+                           Value &defaultValue,
+                           std::vector<Value> &values)
     {
         if (index < 0)
-            return defaultFunction;
+            return defaultValue;
         const auto channel = static_cast<size_t>(index);
-        while (channel >= functions.size())
-            functions.emplace_back(defaultFunction);
-        return functions[channel];
+        while (channel >= values.size())
+            values.emplace_back(defaultValue);
+        return values[channel];
     }
 
-    Output defaultOutput{Logger::defaultOutputFunction};
-    Flush defaultFlush{Logger::defaultFlushFunction};
-    std::vector<Output> outputs;
-    std::vector<Flush> flushes;
+    std::mutex mutex;
+    CallbackPairPtr defaultPair{
+        std::make_shared<CallbackPair>(Logger::defaultOutputFunction,
+                                       Logger::defaultFlushFunction)};
+    std::vector<CallbackPairPtr> pairs;
 };
 
 void Logger::setOutputFunction(
@@ -129,8 +151,7 @@ void Logger::setOutputFunction(
     });
     if (auto configured = handle.observer.lock())
     {
-        configured->output(index) = std::move(outputFunc);
-        configured->flush(index) = std::move(flushFunc);
+        configured->set(index, std::move(outputFunc), std::move(flushFunc));
     }
 }
 
@@ -138,12 +159,12 @@ void Logger::writeLog(const LogStream &stream, int index, bool flush)
 {
     if (auto configured = Callbacks::storage().observer.lock())
     {
-        auto &output = configured->output(index);
-        if (output)
+        const auto snapshot = configured->snapshot(index);
+        if (snapshot->output)
         {
-            output(stream.bufferData(), stream.bufferLength());
+            snapshot->output(stream.bufferData(), stream.bufferLength());
             if (flush)
-                configured->flush(index)();
+                snapshot->flush();
         }
         return;
     }
