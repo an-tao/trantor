@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the DNS cache alive during the process exit.
+
 ## [1.5.29] - 2026-10-08
 
 ### Changed
