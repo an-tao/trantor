@@ -312,11 +312,13 @@ class TRANTOR_EXPORT EventLoop : NonCopyable
     }
 
     void abortNotInLoopThread();
+    void wakeupIfNeeded();
     void wakeup();
     void wakeupRead();
     std::atomic<bool> looping_;
     std::thread::id threadId_;
     std::atomic<bool> quit_;
+    std::atomic<bool> dispatching_{false};
     std::unique_ptr<Poller> poller_;
 
     ChannelList activeChannels_;
