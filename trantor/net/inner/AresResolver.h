@@ -135,16 +135,16 @@ class AresResolver : public Resolver,
                   trantor::Date>>&
     globalCache()
     {
-        static std::unordered_map<
+        // Never destroyed: other threads can resolve during the process exit.
+        static auto& dnsCache = *new std::unordered_map<
             std::string,
             std::pair<std::shared_ptr<std::vector<trantor::InetAddress>>,
-                      trantor::Date>>
-            dnsCache;
+                      trantor::Date>>;
         return dnsCache;
     }
     static std::mutex& globalMutex()
     {
-        static std::mutex mutex_;
+        static auto& mutex_ = *new std::mutex;
         return mutex_;
     }
     static EventLoop* getLoop()

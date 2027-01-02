@@ -40,16 +40,16 @@ class NormalResolver : public Resolver,
                   trantor::Date>>&
     globalCache()
     {
-        static std::unordered_map<
+        // Never destroyed: other threads can resolve during the process exit.
+        static auto& dnsCache_ = *new std::unordered_map<
             std::string,
             std::pair<std::shared_ptr<std::vector<trantor::InetAddress>>,
-                      trantor::Date>>
-            dnsCache_;
+                      trantor::Date>>;
         return dnsCache_;
     }
     static std::mutex& globalMutex()
     {
-        static std::mutex mutex_;
+        static auto& mutex_ = *new std::mutex;
         return mutex_;
     }
     static trantor::ConcurrentTaskQueue& concurrentTaskQueue()
