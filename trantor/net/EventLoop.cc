@@ -217,8 +217,10 @@ void EventLoop::loop()
     try
     {  // Scope where the loop flag is set
 
-        auto loopFlagCleaner = makeScopeExit(
-            [this]() { looping_.store(false, std::memory_order_release); });
+        auto loopFlagCleaner = makeScopeExit([this]() {
+            dispatching_.exchange(false, std::memory_order_acquire);
+            looping_.store(false, std::memory_order_release);
+        });
         while (!quit_.load(std::memory_order_acquire))
         {
             {
@@ -229,11 +231,18 @@ void EventLoop::loop()
                     activeChannels_.clear();
                     deferredReleases_.clear();
                 });
+                // Arm wakeups before checking for work queued during dispatch.
+                // A producer either published its enqueue to this exchange
+                // or will wake the poller itself.
+                dispatching_.exchange(false, std::memory_order_acquire);
 #ifdef __linux__
-                poller_->poll(kPollTimeMs, &activeChannels_);
+                const int timeout = kPollTimeMs;
 #else
-                poller_->poll(static_cast<int>(timerQueue_->getTimeout()),
-                              &activeChannels_);
+                const int timeout = static_cast<int>(timerQueue_->getTimeout());
+#endif
+                poller_->poll(funcs_.empty() ? timeout : 0, &activeChannels_);
+                dispatching_.store(true, std::memory_order_relaxed);
+#ifndef __linux__
                 timerQueue_->processTimers();
 #endif
                 // TODO sort channel by priority
@@ -280,15 +289,28 @@ void EventLoop::abortNotInLoopThread()
 void EventLoop::queueInLoop(const Func &cb)
 {
     funcs_.enqueue(cb);
-    if (!isInLoopThread() || !looping_.load(std::memory_order_acquire))
-    {
-        wakeup();
-    }
+    wakeupIfNeeded();
 }
 void EventLoop::queueInLoop(Func &&cb)
 {
     funcs_.enqueue(std::move(cb));
-    if (!isInLoopThread() || !looping_.load(std::memory_order_acquire))
+    wakeupIfNeeded();
+}
+
+void EventLoop::wakeupIfNeeded()
+{
+    if (isInLoopThread() && looping_.load(std::memory_order_acquire))
+        return;
+
+    // Even though the value stays true, a successful CAS publishes the
+    // enqueue to the loop's next exchange. A load alone can miss the
+    // transition to polling on another CPU.
+    // While polling, never rely on another producer to finish its wakeup.
+    bool dispatching = true;
+    if (!dispatching_.compare_exchange_strong(dispatching,
+                                              true,
+                                              std::memory_order_release,
+                                              std::memory_order_relaxed))
     {
         wakeup();
     }
